@@ -11,6 +11,15 @@ import { fetchBookingOption } from "@/lib/contenu";
 
 const MAX_AHEAD_DAYS = 60;
 
+/** Fin d'un créneau = début + durée de la prestation, en heure murale. */
+function finDeCreneau(date: string, heure: string, dureeMin: number): string {
+  const [h, m] = heure.split(":").map(Number);
+  const total = h * 60 + m + (Number.isFinite(dureeMin) && dureeMin > 0 ? dureeMin : 60);
+  const finH = String(Math.floor(total / 60) % 24).padStart(2, "0");
+  const finM = String(total % 60).padStart(2, "0");
+  return `${date}T${finH}:${finM}:00`;
+}
+
 function formatter(timeZone: string, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat("fr-FR", { timeZone, ...options });
 }
@@ -31,8 +40,10 @@ export async function GET(req: Request) {
     }
 
     const aujourdhui = new Date().toISOString().slice(0, 10);
+    // Le back rend des heures murales **nues** (« 09:00 »), pas des objets : c'est son contrat, et
+    // il n'a pas à connaître l'objet `slot` de l'assistant.
     const plage = await appFetch<{
-      jours: { date: string; creneaux: { debut: string; fin: string }[] }[];
+      jours: { date: string; creneaux: string[] }[];
     }>(
       `/api/v1/disponibilites?prestation=${encodeURIComponent(serviceId)}&depuis=${aujourdhui}&jours=${jours}`,
     );
@@ -51,10 +62,10 @@ export async function GET(req: Request) {
           weekday: weekdayFmt.format(midi),
           month: monthFmt.format(midi),
           dayNum: jour.date.slice(8, 10),
-          slots: jour.creneaux.map((creneau) => ({
-            start: `${jour.date}T${creneau.debut}:00`,
-            end: `${jour.date}T${creneau.fin}:00`,
-            timeLabel: creneau.debut,
+          slots: jour.creneaux.map((heure) => ({
+            start: `${jour.date}T${heure}:00`,
+            end: finDeCreneau(jour.date, heure, option.duree),
+            timeLabel: heure,
             supplement: 0,
           })),
         };

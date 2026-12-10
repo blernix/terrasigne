@@ -18,12 +18,17 @@ interface CarrouselImage {
 export default function CarrouselSection({ images }: { images: CarrouselImage[] }) {
   const imageArray = Array.isArray(images) ? images : [];
   
+  // Sans photo, on affiche l'image par défaut plutôt qu'un texte au milieu de la page d'accueil :
+  // le praticien voit son site tel qu'il sera, et rien ne trahit qu'une liste est vide.
   if (imageArray.length === 0) {
     return (
-      <section className="relative w-full h-full overflow-hidden bg-forest">
-        <div className="w-full h-full flex items-center justify-center">
-          <p className="text-cream/70">Aucune image disponible</p>
-        </div>
+      <section className="relative w-full h-full overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/hero_service.jpg"
+          alt=""
+          className="w-full h-full object-cover"
+        />
       </section>
     );
   }
