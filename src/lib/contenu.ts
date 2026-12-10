@@ -188,16 +188,28 @@ export async function getFeaturedServices() {
       prix: p.prix_cents === null ? null : p.prix_cents / 100,
       duree: p.duree_min,
       mode_rdv: [] as string[],
-      categorie: { titre: "Séances" },
+      categorie: { titre: (p as { categorie?: string | null }).categorie ?? "Sans catégorie" },
+      sort: p.ordre,
     }));
 }
 
 async function getFormattedServices() {
   const contenu = await getContenu();
+  // L'app expose désormais ses vraies catégories : on les utilise. Les mettre « Séances » en dur
+  // rangeait les dix-sept soins de Cindy dans un seul bloc, sans ordre apparent.
+  const categories = ((contenu as unknown as {
+    categories?: { prestations?: { id: number; nom: string; description: string | null; couverture: string | null }[] };
+  }).categories?.prestations ?? []);
+  const parId = new Map(categories.map((c) => [String(c.id), c]));
+
   return contenu.prestations.map((p) => {
     const service = versService(p);
+    const cat = parId.get(String((p as { categorie_id?: number | null }).categorie_id ?? ""));
     return {
       ...service,
+      // `sort` est ce que le gabarit de Cindy lisait pour ordonner : sans lui, l'ordre du back ne
+      // remontait pas jusqu'à la page.
+      sort: (p as { ordre?: number }).ordre ?? 0,
       formules:
         service.duree && service.duree > 0
           ? [
@@ -211,9 +223,9 @@ async function getFormattedServices() {
             ]
           : [],
       categorie: {
-        titre: "Séances",
-        description: "",
-        couverture: "/images/default-cover.jpg",
+        titre: cat?.nom ?? (p as { categorie?: string | null }).categorie ?? "Sans catégorie",
+        description: cat?.description ?? "",
+        couverture: cat?.couverture ?? "/images/default-cover.jpg",
       },
     };
   });
