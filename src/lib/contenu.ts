@@ -223,18 +223,22 @@ export async function getServiceCategories() {
   const services = await getFormattedServices();
   if (services.length === 0) return [];
 
-  const grouped: Record<string, { category: string; description: string; couverture: string; items: unknown[] }> = {};
+  const grouped: Record<
+    string,
+    { category: string; description: string; couverture: string; slug: string; services: unknown[] }
+  > = {};
   for (const s of services) {
     const cle = s.categorie.titre;
     if (!grouped[cle]) {
       grouped[cle] = {
         category: cle,
-        description: s.categorie.description,
+        description: s.categorie.description || "Pas de description disponible.",
         couverture: s.categorie.couverture,
-        items: [],
+        slug: createSlug(cle),
+        services: [],
       };
     }
-    grouped[cle].items.push(s);
+    grouped[cle].services.push(s);
   }
   return Object.values(grouped);
 }

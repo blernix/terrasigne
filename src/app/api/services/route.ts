@@ -16,7 +16,7 @@ export async function GET() {
   try {
     const categories = await getServiceCategories();
 
-    const services = categories.flatMap((categorie) => categorie.items as Record<string, unknown>[]);
+    const services = categories.flatMap((categorie) => categorie.services as Record<string, unknown>[]);
     return NextResponse.json(services);
   } catch (error) {
     console.error("Erreur lors de la récupération des services :", error);
