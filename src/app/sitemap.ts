@@ -1,5 +1,5 @@
 import { type MetadataRoute } from "next";
-import { getServiceSlugs } from "@/lib/directus";
+import { getServiceSlugs } from "@/lib/contenu";
 
 const BASE = "https://terrasigne.fr";
 

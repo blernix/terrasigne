@@ -5,7 +5,7 @@ import { Calendar, Clock, Phone, MapPin } from "lucide-react";
 import Navbar from "@/components/client/Navbar";
 import Footer from "@/components/client/Footer";
 import JsonLd from "@/components/seo/JsonLd";
-import { getServiceBySlug, getServiceSlugs } from "@/lib/directus";
+import { getServiceBySlug, getServiceSlugs } from "@/lib/contenu";
 import { stripHtml, stripEmoji } from "@/lib/utils";
 
 export const revalidate = 300;

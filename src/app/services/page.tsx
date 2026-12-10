@@ -4,7 +4,7 @@ import Navbar from "@/components/client/Navbar";
 import Footer from "@/components/client/Footer";
 import JsonLd from "@/components/seo/JsonLd";
 import ServicesExplorer from "./ServicesExplorer";
-import { getServiceCategories } from "@/lib/directus";
+import { getServiceCategories } from "@/lib/contenu";
 import { stripHtml } from "@/lib/utils";
 
 export const revalidate = 300;

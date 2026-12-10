@@ -8,6 +8,8 @@ import "swiper/css/autoplay";
 interface CarrouselImage {
   id: number;
   images?: {
+    /** URL absolue fournie par l'application KIKDEV (nouvelle source). */
+    url?: string | null;
     filename_disk?: string;
     title?: string;
   };
@@ -41,9 +43,13 @@ export default function CarrouselSection({ images }: { images: CarrouselImage[] 
         className="w-full h-full"
       >
         {imageArray.map((image, idx) => {
-          const url = image.images?.filename_disk
-            ? `${process.env.NEXT_PUBLIC_DIRECTUS_STORAGE}/uploads/${image.images.filename_disk}`
-            : "/images/default-cover.jpg";
+          // L'app rend une URL absolue ; l'ancienne forme Directus reste lue pour ne pas casser
+          // une image qui traînerait encore avec un simple nom de fichier.
+          const url =
+            image.images?.url ||
+            (image.images?.filename_disk
+              ? `${process.env.NEXT_PUBLIC_DIRECTUS_STORAGE}/uploads/${image.images.filename_disk}`
+              : "/images/default-cover.jpg");
           return (
             <SwiperSlide key={image.id} className="w-full h-full relative">
                <div className="w-full h-full overflow-hidden">

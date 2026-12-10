@@ -2,7 +2,7 @@ import Navbar from "@/components/client/Navbar";
 import Footer from "@/components/client/Footer";
 import JsonLd from "@/components/seo/JsonLd";
 import BlogExplorer from "./BlogExplorer";
-import { getArticles, getArticleCategories } from "@/lib/directus";
+import { getArticles, getArticleCategories } from "@/lib/contenu";
 
 export const revalidate = 300;
 

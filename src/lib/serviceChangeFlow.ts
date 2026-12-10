@@ -16,7 +16,7 @@ import {
   getSlotAllowance,
   isSlotFree,
 } from "@/lib/googleCalendar";
-import { fetchBookingOption } from "@/lib/directus";
+import { fetchBookingOption } from "@/lib/contenu";
 import { sendBrevoEmail } from "@/lib/brevo";
 import {
   clientServiceChangedEmailHtml,

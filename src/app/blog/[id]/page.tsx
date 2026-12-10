@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import Navbar from "@/components/client/Navbar";
 import Footer from "@/components/client/Footer";
 import JsonLd from "@/components/seo/JsonLd";
-import { getArticle, getArticleIds } from "@/lib/directus";
+import { getArticle, getArticleIds } from "@/lib/contenu";
 import { stripHtml } from "@/lib/utils";
 
 export const revalidate = 300;

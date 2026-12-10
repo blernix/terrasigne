@@ -1,93 +1,50 @@
 import { NextResponse } from "next/server";
-import { noterIncident } from "@/lib/incidents";
-import { sendBrevoEmail } from "@/lib/brevo";
-import { escapeHtml } from "@/lib/emails";
+import { appFetch, ErreurApp } from "@/lib/app-api";
+
+/**
+ * Formulaire de contact — écrit dans l'application KIKDEV (`/v1/messages`).
+ *
+ * Le back applique ses propres garde-fous (taille du corps, validation, anti-spam par champ piège
+ * et délai) et notifie la praticienne : la route du site ne fait que transporter le formulaire. Elle
+ * n'envoie plus d'e-mail elle-même, donc plus de double notification.
+ */
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const corps = (await req.json()) as Record<string, unknown>;
 
-    // Préprod (terra.killian-lecrut.com) : aucune écriture réelle — ni agenda,
-    // ni email — tant que PREPROD_MODE=1. La production n'est pas concernée.
-    if (process.env.PREPROD_MODE === "1") {
-      return NextResponse.json(
-        { message: "Formulaire de contact désactivé sur la préprod." },
-        { status: 403 }
-      );
+    const nom = typeof corps.name === "string" ? corps.name.trim() : "";
+    const email = typeof corps.email === "string" ? corps.email.trim() : "";
+    const message = typeof corps.message === "string" ? corps.message.trim() : "";
+
+    if (!nom || !email.includes("@") || !message) {
+      return NextResponse.json({ message: "Merci de remplir votre nom, votre e-mail et votre message." }, { status: 400 });
     }
 
-    const { name, email, phone, service, message, consent } = body;
-
-    if (!name || !email || !service || !message || !consent) {
-      return NextResponse.json(
-        { message: "Champs obligatoires manquants." },
-        { status: 400 }
-      );
+    if (corps.consent !== true) {
+      return NextResponse.json({ message: "Merci d'accepter l'utilisation de vos données." }, { status: 400 });
     }
 
-    const brandColor = "#2e5940";
-
-    const escName = escapeHtml(name);
-    const escEmail = escapeHtml(email);
-    const escPhone = phone ? escapeHtml(phone) : "";
-    const escService = escapeHtml(service);
-    const escMessage = escapeHtml(message).replace(/\n/g, "<br>");
-
-    const emailHtml = `
-    <!DOCTYPE html>
-    <html lang="fr">
-    <head><meta charset="UTF-8"></head>
-    <body style="margin:0;padding:0;background-color:#f8fbf5;font-family:Arial,sans-serif;">
-      <table border="0" cellpadding="0" cellspacing="0" width="100%">
-        <tr>
-          <td style="padding:20px 0;">
-            <table align="center" border="0" cellpadding="0" cellspacing="0" width="600" style="border-collapse:collapse;background-color:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 4px 10px rgba(0,0,0,0.1);">
-              <tr>
-                <td align="center" style="background-color:${brandColor};padding:30px 20px;color:#ffffff;">
-                  <h1 style="margin:0;font-size:24px;">Nouveau message de Terrasigne ✨</h1>
-                </td>
-              </tr>
-              <tr>
-                <td style="padding:40px 30px;">
-                  <p style="margin:0 0 20px;font-size:16px;color:#333333;">Bonjour,</p>
-                  <p style="margin:0 0 20px;font-size:16px;color:#333333;">Vous avez reçu un nouveau message de <strong>${escName}</strong> via le formulaire de votre site.</p>
-                  <hr style="border:0;border-top:1px solid #eeeeee;margin:20px 0;">
-                  <h3 style="color:${brandColor};margin-top:0;">Détails du contact :</h3>
-                  <p style="margin:5px 0;font-size:16px;color:#333333;"><strong>Nom :</strong> ${escName}</p>
-                  <p style="margin:5px 0;font-size:16px;color:#333333;"><strong>Email :</strong> <a href="mailto:${escEmail}" style="color:${brandColor};text-decoration:none;">${escEmail}</a></p>
-                  ${phone ? `<p style="margin:5px 0;font-size:16px;color:#333333;"><strong>Téléphone :</strong> ${escPhone}</p>` : ""}
-                  <h3 style="color:${brandColor};margin-top:30px;">Sujet de la demande :</h3>
-                  <p style="margin:5px 0;font-size:16px;color:#333333;"><strong>Service :</strong> ${escService}</p>
-                  <h3 style="color:${brandColor};margin-top:30px;">Message :</h3>
-                  <div style="background-color:#f9f9f9;padding:15px;border-radius:5px;font-size:16px;color:#555555;line-height:1.5;">
-                    ${escMessage}
-                  </div>
-                  <p style="margin:20px 0 0;font-size:13px;color:#888888;">Consentement RGPD : Oui</p>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>
-    </body>
-    </html>
-    `;
-
-    await sendBrevoEmail({
-      to: [{ email: process.env.CONTACT_RECIPIENT_EMAIL || "terrasigne971@gmail.com" }],
-      replyTo: email,
-      replyToName: name,
-      subject: `Nouveau message de ${name} - Service : ${service}`,
-      htmlContent: emailHtml,
+    await appFetch("/api/v1/messages", {
+      methode: "POST",
+      corps: {
+        nom,
+        email,
+        telephone: typeof corps.phone === "string" ? corps.phone : null,
+        sujet: typeof corps.service === "string" && corps.service.trim() !== "" ? corps.service.trim() : null,
+        corps: message,
+        // Le formulaire du site n'a pas de champ piège visible : le délai de remplissage suffit,
+        // et le back refuse un envoi déclaré en moins de trois secondes.
+        secondes: typeof corps.secondes === "number" ? corps.secondes : 5,
+      },
     });
 
-    return NextResponse.json({ message: "Email envoyé avec succès." }, { status: 200 });
+    return NextResponse.json({ message: "Message envoyé. Merci !" });
   } catch (error) {
-    console.error("❌ Erreur envoi email contact :", error);
-    noterIncident("email", error, { route: "/api/contact", action: "formulaire de contact" });
-    return NextResponse.json(
-      { message: "Erreur lors de l'envoi de l'email." },
-      { status: 500 }
-    );
+    if (error instanceof ErreurApp) {
+      return NextResponse.json({ message: error.message }, { status: error.statut });
+    }
+    console.error("Erreur API contact :", error);
+    return NextResponse.json({ message: "Erreur serveur" }, { status: 500 });
   }
 }

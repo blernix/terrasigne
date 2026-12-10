@@ -4,7 +4,7 @@ import CTASection from "@/components/common/CTASection";
 import HeroSection from "@/components/client/HeroSection";
 import FeaturedServices from "@/components/client/FeaturedServices";
 import FeaturedArticles from "@/components/client/FeaturedArticles";
-import { getCarrousel, getFeaturedServices, getArticles } from "@/lib/directus";
+import { getCarrousel, getFeaturedServices, getArticles } from "@/lib/contenu";
 
 export const revalidate = 300;
 
