@@ -200,17 +200,19 @@ def lire_services(conf: dict) -> list:
     return donnees if isinstance(donnees, list) else []
 
 
-def controle_catalogue(conf: dict) -> tuple[str | None, list]:
+def controle_catalogue(conf: dict) -> tuple[str | None, list, str | None]:
+    """Contrôle du catalogue. Rend aussi la route fautive, pour ne pas alerter deux fois."""
     minimum_services = int(conf["MIN_SERVICES"])
     minimum_articles = int(conf["MIN_ARTICLES"])
     try:
         services = lire_services(conf)
     except (RuntimeError, ValueError) as e:
-        return f"les prestations ne se chargent pas : {e}", []
+        return f"les prestations ne se chargent pas : {e}", [], "/api/services"
     if len(services) < minimum_services:
         return (
             f"seulement {len(services)} prestations servies (minimum attendu : {minimum_services})",
             services,
+            "/api/services",
         )
     try:
         statut, corps = requete(conf["SITE_URL"].rstrip("/") + "/api/blog")
@@ -219,13 +221,14 @@ def controle_catalogue(conf: dict) -> tuple[str | None, list]:
         donnees = json.loads(corps)
         articles = donnees.get("articles", []) if isinstance(donnees, dict) else []
     except (RuntimeError, ValueError) as e:
-        return f"les articles ne se chargent pas : {e}", services
+        return f"les articles ne se chargent pas : {e}", services, "/api/blog"
     if len(articles) < minimum_articles:
         return (
             f"seulement {len(articles)} article(s) servi(s) (minimum attendu : {minimum_articles})",
             services,
+            "/api/blog",
         )
-    return None, services
+    return None, services, None
 
 
 def controle_reservation(conf: dict, services: list) -> str | None:
@@ -255,7 +258,15 @@ def controle_reservation(conf: dict, services: list) -> str | None:
     return None
 
 
-def controle_incidents(conf: dict, etat: dict) -> tuple[str | None, int]:
+def controle_incidents(
+    conf: dict, etat: dict, routes_ignorees: set[str] | None = None
+) -> tuple[str | None, int]:
+    """Journal d'incidents. `routes_ignorees` : routes déjà annoncées par un autre contrôle.
+
+    Le 12/12/2026, une coupure d'une seconde du CMS a produit une alerte à deux lignes pour
+    un seul événement (« /api/blog répond 500 » + « /api/blog, Erreur API: 503 »), parce que
+    le contrôle du catalogue et le journal d'incidents racontaient le même fait.
+    """
     chemin = conf["INCIDENTS_FILE"]
     try:
         taille = os.path.getsize(chemin)
@@ -283,9 +294,17 @@ def controle_incidents(conf: dict, etat: dict) -> tuple[str | None, int]:
     if not lignes:
         return None, 0
     groupes: dict[tuple[str, str], list[dict]] = {}
+    ignorees = routes_ignorees or set()
     for evenement in lignes:
+        if (evenement.get("route") or "") in ignorees:
+            # Même événement, déjà dit par le contrôle du catalogue : pas deux fois.
+            continue
         cle = (evenement.get("type") or "?", (evenement.get("message") or "")[:120])
         groupes.setdefault(cle, []).append(evenement)
+    if not groupes:
+        # Toutes les lignes relevaient d'une route déjà annoncée par un autre contrôle :
+        # sans ce retour, l'alerte partirait avec un titre et zéro ligne.
+        return None, len(lignes)
     details = []
     for (type_incident, message), occurrences in sorted(
         groupes.items(), key=lambda item: -len(item[1])
@@ -400,6 +419,8 @@ def passage(conf: dict, force: bool = False) -> int:
     premiere_fois = not etat.get("reference")
     problemes: list[tuple[str, str]] = []
 
+    route_catalogue: str | None = None
+
     controle = controle_pm2(conf)
     if controle:
         problemes.append(("processus", controle))
@@ -410,14 +431,16 @@ def passage(conf: dict, force: bool = False) -> int:
 
     # Si le site ne répond pas, inutile de l'interroger quatre fois de plus.
     if not any(cle == "site" for cle, _ in problemes):
-        controle, services = controle_catalogue(conf)
+        controle, services, route_catalogue = controle_catalogue(conf)
         if controle:
             problemes.append(("catalogue", controle))
         controle = controle_reservation(conf, services)
         if controle:
             problemes.append(("reservation", controle))
 
-    controle, nombre_incidents = controle_incidents(conf, etat)
+    controle, nombre_incidents = controle_incidents(
+        conf, etat, routes_ignorees={route_catalogue} if route_catalogue else None
+    )
     if controle:
         problemes.append(("erreurs", controle))
 
