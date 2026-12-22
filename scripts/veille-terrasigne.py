@@ -37,6 +37,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -242,13 +243,26 @@ def controle_reservation(conf: dict, services: list) -> str | None:
         f"{conf['SITE_URL'].rstrip('/')}/api/booking/availability"
         f"?serviceId={candidat['id']}&duree={candidat['duree']}&timezone=America/Guadeloupe"
     )
-    try:
-        statut, corps = requete(url)
+    # Un seul hoquet de l'agenda (réponse Google lente) a déjà produit une alerte
+    # « plus personne ne peut réserver » alors que le site répondait 30 s plus
+    # tard (22/12/2026, 08:28 AST : timeout à 15 s, aucune erreur applicative).
+    # On retente une fois avant de crier : un timeout isolé n'est pas une panne.
+    donnees: dict = {}
+    for essai in (0, 1):
+        try:
+            statut, corps = requete(url)
+        except (RuntimeError, ValueError) as e:
+            if essai == 0:
+                time.sleep(2)
+                continue
+            return f"la disponibilité ne répond pas ({e}) : plus personne ne peut réserver"
         if statut != 200:
             return f"la disponibilité répond {statut} : plus personne ne peut réserver"
-        donnees = json.loads(corps)
-    except (RuntimeError, ValueError) as e:
-        return f"la disponibilité ne répond pas ({e}) : plus personne ne peut réserver"
+        try:
+            donnees = json.loads(corps)
+        except ValueError as e:
+            return f"la disponibilité ne répond pas ({e}) : plus personne ne peut réserver"
+        break
     creneaux = sum(len(j.get("slots") or []) for j in (donnees.get("days") or []))
     if creneaux == 0:
         return (
