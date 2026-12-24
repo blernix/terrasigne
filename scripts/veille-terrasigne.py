@@ -246,7 +246,9 @@ def controle_reservation(conf: dict, services: list) -> str | None:
     # Un seul hoquet de l'agenda (réponse Google lente) a déjà produit une alerte
     # « plus personne ne peut réserver » alors que le site répondait 30 s plus
     # tard (22/12/2026, 08:28 AST : timeout à 15 s, aucune erreur applicative).
-    # On retente une fois avant de crier : un timeout isolé n'est pas une panne.
+    # On retente une fois avant de crier (timeout, 5xx, corps illisible) : un
+    # incident d'une seconde côté Directus (503 du 24/12 01:15 UTC) ne doit pas
+    # déclencher une alerte « plus personne ne peut réserver ».
     donnees: dict = {}
     for essai in (0, 1):
         try:
@@ -257,10 +259,16 @@ def controle_reservation(conf: dict, services: list) -> str | None:
                 continue
             return f"la disponibilité ne répond pas ({e}) : plus personne ne peut réserver"
         if statut != 200:
+            if essai == 0:
+                time.sleep(2)
+                continue
             return f"la disponibilité répond {statut} : plus personne ne peut réserver"
         try:
             donnees = json.loads(corps)
         except ValueError as e:
+            if essai == 0:
+                time.sleep(2)
+                continue
             return f"la disponibilité ne répond pas ({e}) : plus personne ne peut réserver"
         break
     creneaux = sum(len(j.get("slots") or []) for j in (donnees.get("days") or []))
